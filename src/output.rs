@@ -164,10 +164,21 @@ impl<'a> OutputWriter<'a> {
     }
 
     fn write_filename_and_separator(&mut self, filename: &Path, sep_char: u8) -> io::Result<()> {
-        self.write_colored_fmt(
-            self.config.color_config.filename,
-            format_args!("{}", filename.display()),
-        )?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            self.write_colored_bytes(
+                self.config.color_config.filename,
+                filename.as_os_str().as_bytes(),
+            )?;
+        }
+        #[cfg(not(unix))]
+        {
+            self.write_colored_fmt(
+                self.config.color_config.filename,
+                format_args!("{}", filename.display()),
+            )?;
+        }
         if self.config.null_separator {
             self.out.write_all(b"\0")
         } else {
@@ -187,10 +198,21 @@ impl<'a> OutputWriter<'a> {
 
     /// Write filename for `-l` / `-L` mode.
     pub fn write_filename(&mut self, path: &Path) -> io::Result<()> {
-        self.write_colored_fmt(
-            self.config.color_config.filename,
-            format_args!("{}", path.display()),
-        )?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            self.write_colored_bytes(
+                self.config.color_config.filename,
+                path.as_os_str().as_bytes(),
+            )?;
+        }
+        #[cfg(not(unix))]
+        {
+            self.write_colored_fmt(
+                self.config.color_config.filename,
+                format_args!("{}", path.display()),
+            )?;
+        }
         self.out.write_all(if self.config.null_separator {
             b"\0"
         } else {
@@ -200,8 +222,9 @@ impl<'a> OutputWriter<'a> {
     }
 
     /// Write an IO error to stderr.
-    pub fn report_io_error(&self, label: &OsStr, err: &io::Error) {
+    pub fn report_io_error(&mut self, label: &OsStr, err: &io::Error) {
         if !self.config.no_messages {
+            let _ = self.out.flush();
             // Strip the trailing " (os error XX)" so the message matches GNU grep.
             let _ = writeln!(
                 io::stderr(),
@@ -212,19 +235,9 @@ impl<'a> OutputWriter<'a> {
         }
     }
 
-    /// Write a recursive directory loop warning to stderr.
-    pub fn report_recursive_loop(&self, path: &Path) {
-        if !self.config.no_messages {
-            let _ = writeln!(
-                io::stderr(),
-                "grep: {}: warning: recursive directory loop",
-                path.display()
-            );
-        }
-    }
-
     /// Write the "binary file matches" message to stderr.
-    pub fn report_binary_match(&self, path: &Path) {
+    pub fn report_binary_match(&mut self, path: &Path) {
+        let _ = self.out.flush();
         let _ = writeln!(
             io::stderr(),
             "grep: {}: binary file matches",

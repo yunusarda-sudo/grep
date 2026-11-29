@@ -182,12 +182,14 @@ impl<'a> Searcher<'a> {
                     } else {
                         path
                     };
-                    if err.loop_ancestor().is_some() {
-                        self.writer.report_recursive_loop(path);
+                    let loop_err;
+                    let io_err = if err.loop_ancestor().is_some() {
+                        loop_err = io::Error::other("warning: recursive directory loop");
+                        &loop_err
                     } else {
-                        let io_err = err.io_error().unwrap();
-                        self.writer.report_io_error(path.as_os_str(), io_err);
-                    }
+                        err.io_error().unwrap()
+                    };
+                    self.writer.report_io_error(path.as_os_str(), io_err);
                     continue;
                 }
             };
